@@ -2,47 +2,392 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>[Company] Investor Deck</title>
+<title>RamSQL Investor Deck</title>
 <link rel="stylesheet" href="theme.css">
 </head>
 <body>
 <!--
-  SAMPLE slides proving the pipeline. Replace once discovery is done.
-  Markers:  <span class="open" data-id="O1">…</span>     unknown, needs input
-            <span class="assume" data-id="A1">…</span>   placeholder estimate
-  Every data-id must exist in open-items.md (checked by build.mjs).
-  {{model.*}} tokens are filled from model/out.json at build time.
+  Markers:  <span class="open" data-id="O1">…</span>     unknown, needs input (blocks clean build)
+            <span class="assume" data-id="A1">…</span>   placeholder estimate (renders plain in clean build)
+  Every data-id must exist in ../open-items.md. Every number must exist in ../source/fact-sheet.md.
+  Double-brace tokens come from ../model/out.json via build.mjs; <div data-chart="…"> is replaced by SVG.
 -->
 
+<!-- 1 ─ TITLE -->
 <section class="slide title">
-  <div class="kicker">Confidential · Investor overview</div>
-  <h1>[Company]: <span class="open" data-id="O1">one-line positioning</span></h1>
-  <p>The operating system and database for <span class="open" data-id="O2">target workload</span></p>
-  <div class="foot"><span>[Company] · Confidential</span><span class="pn"></span></div>
+  <div class="brandmark"><img src="../source/assets/logos/chip-transparent.png" alt="">RamSQL <span class="mut" style="font-weight:400">by SB0 LTD</span></div>
+  <div class="kicker">Investor overview · <span class="open" data-id="O16">Date / round name</span></div>
+  <h1>SQL at the speed<br>of <span class="grad">memory.</span></h1>
+  <p style="font-size:24px;max-width:640px">A Postgres-compatible in-memory SQL server that serves analytics
+     <b>4× faster than the fastest engine it has been benchmarked against</b> and plans every byte of memory before the first row.</p>
+  <img class="logo" src="../source/assets/logos/shield.png" alt="RamSQL shield">
+  <div class="foot"><span>RamSQL · SB0 LTD · Confidential</span><span class="pn"></span></div>
 </section>
 
+<!-- 2 ─ PROBLEM -->
 <section class="slide">
-  <div class="legend draft-only">■ amber = open / assumption</div>
-  <div class="kicker">Illustrative customer</div>
-  <h1>A typical mid-size SaaS could cut its database + infra bill by {{model.base.savings_pct}}%</h1>
+  <div class="kicker">The problem</div>
+  <h1>Teams buy fleets of Postgres replicas just to keep dashboards responsive</h1>
+  <div class="c-6-4">
+    <div>
+      <p>Customer-facing analytics such as dashboards, reports and usage pages run as BI-style queries against the same Postgres that runs the product.</p>
+      <ul>
+        <li><b>Slow under load.</b> On a public BI benchmark, PostgreSQL 18.3 served <b>18.5 queries/s</b> with a <b>4.8 s p99</b> at 8 clients.</li>
+        <li><b>The fix is more hardware.</b> Teams add read replicas, caches and warehouses, then pay for them around the clock.</li>
+        <li><b>Memory is a gamble.</b> Conventional engines grow, fragment and pause; an out-of-memory kill takes the tier down.</li>
+      </ul>
+    </div>
+    <div class="card" style="align-self:start">
+      <div class="tiny mono" style="margin-bottom:10px">CACHE-PROOF BI MIX · 8 CLIENTS · 1M ROWS</div>
+      <div class="mid">4,784 ms</div><p class="mut" style="margin-bottom:18px">PostgreSQL p99 latency</p>
+      <div class="mid grad">16.6 ms</div><p class="mut">RamSQL p99 latency, same runner</p>
+    </div>
+  </div>
+  <div class="takeaway draft-only" style="border-color:rgba(255,176,0,.4);background:var(--open-bg)">
+    <span class="open" data-id="O8">Market-level pain metric: e.g. typical % of database spend going to read replicas / analytics tiers</span>
+  </div>
+  <div class="foot"><span>Source: dbMeter run 47993573496 (public GitHub Actions)</span><span class="pn"></span></div>
+</section>
+
+<!-- 3 ─ SOLUTION -->
+<section class="slide">
+  <div class="kicker">The product</div>
+  <h1>RamSQL: speaks Postgres, runs from RAM, never asks for more memory than you planned</h1>
+  <div class="cols-3" style="margin-top:10px">
+    <div class="card"><div class="icon">pg://</div><h3>Drop-in for reads</h3>
+      <p>PostgreSQL wire protocol. Works with psql, libpq, psycopg 3 and JDBC. Stock <span class="mono">pg_dump</span>/<span class="mono">pg_restore</span> (PG 16 &amp; 18) round-trip. All 106 PG smoke programs match PG 18.3 exactly.</p></div>
+    <div class="card"><div class="icon">0 malloc</div><h3>Zero allocators</h3>
+      <p>No heap allocator, no garbage collector, no third-party C at runtime. Every buffer is sized at launch, so nothing pauses, fragments or grows.</p></div>
+    <div class="card"><div class="icon">53200</div><h3>Predictable by design</h3>
+      <p>A client that would not fit is refused with SQLSTATE 53200 rather than the server being OOM-killed or swapping. The footprint is known before the first row.</p></div>
+  </div>
+  <div class="takeaway">Single binary · Linux, macOS, Windows on x86-64 &amp; ARM · no runtime dependencies · SCRAM auth, TLS 1.3 preview, MVCC, durable WAL</div>
+  <div class="foot"><span>Source: RamSQL README (release 0.4.9)</span><span class="pn"></span></div>
+</section>
+
+<!-- 4 ─ HOW IT WORKS -->
+<section class="slide">
+  <div class="kicker">How it works</div>
+  <h1>Decided before the first query: memory plan, data layout and execution path</h1>
+  <div class="c-6-4">
+    <div class="cols" style="gap:16px">
+      <div class="card"><div class="icon">▦</div><h3>Columns + zone maps</h3><p>Scans read only the columns they use and skip blocks that cannot match.</p></div>
+      <div class="card"><div class="icon">✶</div><h3>One scan per star query</h3><p>Fact and filtered dimensions group in one parallel pass, with no row-by-row joins.</p></div>
+      <div class="card"><div class="icon">Σ</div><h3>Exact totals, kept current</h3><p>Commits maintain per-group summaries, so aggregates read totals instead of rows.</p></div>
+      <div class="card"><div class="icon">⇶</div><h3>Every core, on budget</h3><p>Large reads split across idle workers under a fixed CPU budget. MVCC: readers never block writers.</p></div>
+    </div>
+    <div>
+<pre class="code"><span class="c">$ ramsql --machine-capacity \
+    --memory-budget 8589934592 ...</span>
+{
+  <span class="k">"process_budget_bytes"</span>: <span class="v">8589934592</span>,
+  <span class="k">"backing_bytes"</span>:        <span class="v">5752162320</span>,
+  <span class="k">"query_workspace_bytes"</span>: <span class="v">1019215872</span>,
+  <span class="k">"startup_region_bytes"</span>: <span class="v">6885781504</span>,
+  <span class="k">"startup_fits"</span>: <span class="v">true</span>,
+  <span class="k">"pressure"</span>: <span class="v">false</span>,
+  <span class="k">"read_workers"</span>: <span class="v">4</span>
+}</pre>
+      <p class="small mut" style="margin-top:10px">The real capacity plan for the 1M-row BI schema: 6.9 GB charged at startup, inside an 8 GiB grant, and never exceeded.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Source: RamSQL README, CAPACITY.md</span><span class="pn"></span></div>
+</section>
+
+<!-- 5 ─ PROOF -->
+<section class="slide">
+  <div class="kicker">Measured, not claimed</div>
+  <h1>4.18× the fastest reference engine on a cache-proof BI benchmark, run by the reviewers' own harness</h1>
+  <div class="c-4-6">
+    <div>
+      <div class="big grad">4.18×</div>
+      <p style="margin-top:14px">over the faster of PostgreSQL 18.3 and IRDB 1.10.821, and <b>~70× PostgreSQL</b>, on 14 randomized BI templates with fresh parameters every execution.</p>
+      <p class="small mut">Same GitHub Actions runner for every engine. Every answer is verified, and one wrong answer voids the run. Median of three 60-second trials.</p>
+    </div>
+    <table>
+      <tr><th>Queries / s</th><th class="num">RamSQL</th><th class="num">IRDB</th><th class="num">PostgreSQL</th><th class="num">vs fastest</th></tr>
+      <tr><td>BI mix, 8 clients</td><td class="num hi">1,293</td><td class="num">309</td><td class="num">19</td><td class="num win">4.18×</td></tr>
+      <tr><td>BI mix, 1 client</td><td class="num hi">656</td><td class="num">203</td><td class="num">12</td><td class="num win">3.23×</td></tr>
+      <tr><td>48 clients on 4 vCPUs</td><td class="num hi">1,292</td><td class="num">326</td><td class="num">44</td><td class="num win">3.96×</td></tr>
+      <tr><td>Skewed data, 8 clients</td><td class="num hi">1,273</td><td class="num">284</td><td class="num">17</td><td class="num win">4.48×</td></tr>
+      <tr><td>4M rows, 8 clients</td><td class="num hi">238</td><td class="num">98</td><td class="num">5.6</td><td class="num win">2.44×</td></tr>
+    </table>
+  </div>
+  <div class="takeaway">Earlier reviewer suite (0.4.8, IRDB result cache <i>on</i>): 28.7× on the 19-query BI mix · 124× top-N sort · 880k primary-key lookups/s (5.2× PostgreSQL)</div>
+  <div class="foot"><span>Source: dbMeter runs 47993573496 &amp; 47901464317 · ramsql.com/benchmarks · <span class="open" data-id="O13">one-line description of IRDB for investors</span></span><span class="pn"></span></div>
+</section>
+
+<!-- 6 ─ WEDGE -->
+<section class="slide">
+  <div class="kicker">Where we start</div>
+  <h1>Reads first: offload the analytics tier, and leave writes on the Postgres primary</h1>
+  <div class="flow" style="margin:18px 0 30px">
+    <div class="node"><div class="t">App</div><div class="s">product traffic</div></div>
+    <div class="arrow">→</div>
+    <div class="node"><div class="t">Postgres primary</div><div class="s">writes, unchanged</div></div>
+    <div class="arrow">→</div>
+    <div class="node" style="min-width:220px"><div class="t" style="font-size:15px"><span class="open" data-id="O9">sync path (logical replication / CDC / batch load)</span></div></div>
+    <div class="arrow">→</div>
+    <div class="node rs"><div class="t">RamSQL</div><div class="s">dashboards &amp; reports, Postgres wire</div></div>
+  </div>
   <div class="cols">
     <div>
-      <div class="big">${{model.base.savings_m}}M</div>
-      <p>saved per year on a <span class="assume" data-id="A1">${{model.before_m}}M</span> annual infra spend (base case),
-         payback in {{model.base.payback_months}} months.</p>
-      <p class="note">Conservative: {{model.conservative.savings_pct}}% · Aggressive: {{model.aggressive.savings_pct}}%.
-         Hypothetical company, for illustration only. Levers derived from published benchmarks; see appendix.</p>
+      <h3>Why this wedge</h3>
+      <ul class="small">
+        <li>Plays to the measured strength: complex reads, many concurrent clients.</li>
+        <li>No application rewrite: the same Postgres drivers and SQL, pointed at a new host.</li>
+        <li>Low-risk adoption: the system of record stays where it is.</li>
+      </ul>
     </div>
-    <div id="chart"></div>
+    <div class="card">
+      <h3 style="color:var(--c)">Where we are behind, stated openly</h3>
+      <p>Concurrent durable writes: beside 8 readers, PostgreSQL did <b>3,838 updates/s</b> to RamSQL's <b>74</b> in the same run. Closing this gap is on the roadmap. The wedge does not depend on it.</p>
+    </div>
   </div>
-  <div class="foot"><span>[Company] · Confidential</span><span class="pn"></span></div>
+  <div class="foot"><span>Source: dbMeter run 47993573496 (writes suite) · ROADMAP.md</span><span class="pn"></span></div>
 </section>
 
+<!-- 7 ─ VALUE CASE -->
+<section class="slide">
+  <div class="legend draft-only">■ amber = open / assumption</div>
+  <div class="kicker">Illustrative customer · hypothetical</div>
+  <h1>A mid-size SaaS could cut its analytics-tier bill by ~{{base_pct}}%: ${{before_k}}k → ${{base_after_k}}k a year</h1>
+  <div class="c-4-6">
+    <div>
+      <div class="big grad">${{base_sav_k}}k</div>
+      <p style="margin-top:12px">saved per year in the base case, with a payback of about <b>{{base_payback}} months</b> on a <span class="assume" data-id="A10">${{migration_k}}k</span> migration.</p>
+      <p class="small"><b>Today:</b> <span class="assume" data-id="A1">{{replicas}}</span> RDS Postgres read replicas (db.r7g.4xlarge) serving dashboards.<br>
+         <b>After:</b> {{base_nodes}} RamSQL nodes on EC2 r7g.4xlarge, plus a <span class="assume" data-id="A9">${{license_k}}k/yr</span> license.</p>
+      <p class="tiny">Hypothetical company, for illustration only. It is not a customer. Prices are us-east-1 on-demand list rates. Speed-up is cut from the measured ~70× to {{base_gain}}× (base). Full inputs are in Appendix B.</p>
+    </div>
+    <div data-chart="value"></div>
+  </div>
+  <div class="foot"><span>Model: model/cost_model.py (reproducible)</span><span class="pn"></span></div>
+</section>
+
+<!-- 8 ─ VALUE CASE ROBUSTNESS -->
+<section class="slide">
+  <div class="kicker">Illustrative customer · sensitivity</div>
+  <h1>The saving holds even if RamSQL is only 1.5× faster in production: still {{sens_low_pct}}%</h1>
+  <div class="c-6-4">
+    <div data-chart="sens"></div>
+    <div>
+      <table>
+        <tr><th>Scenario</th><th class="num">Speed-up</th><th class="num">Nodes</th><th class="num">Saving</th></tr>
+        <tr><td>Conservative</td><td class="num">{{cons_gain}}×</td><td class="num">{{cons_nodes}}</td><td class="num hi">{{cons_pct}}%</td></tr>
+        <tr><td>Base</td><td class="num">{{base_gain}}×</td><td class="num">{{base_nodes}}</td><td class="num hi">{{base_pct}}%</td></tr>
+        <tr><td>Aggressive</td><td class="num">{{aggr_gain}}×</td><td class="num">{{aggr_nodes}}</td><td class="num hi">{{aggr_pct}}%</td></tr>
+      </table>
+      <p class="small" style="margin-top:18px">Why it holds: once the replicas collapse to a few nodes, the remaining cost is mostly the license and ops. Above about 6×, extra speed mostly buys <b>latency</b>, not dollars.</p>
+      <p class="small">The hot set of <span class="assume" data-id="A4">{{hot_rows}}M rows</span> needs ~{{ram_gb}} GB at the measured footprint and fits one 128 GB node, within the 5M-row scale already run publicly.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Model: model/cost_model.py · footprint from RamSQL capacity plan (6.9 GB / 1M-row BI schema)</span><span class="pn"></span></div>
+</section>
+
+<!-- 9 ─ STACK / MOAT -->
+<section class="slide">
+  <div class="kicker">The moat</div>
+  <h1>We own the whole stack, from compiler to kernel. Memory is planned at every layer.</h1>
+  <div class="stack">
+    <div class="layer prod"><div class="name grad">RamSQL</div><div class="what">The product: server policy, capacity profiles, persistence, releases. Postgres wire; MySQL and SQL Server protocols experimental.</div><div class="lic">source-available<br>commercial license</div></div>
+    <div class="layer"><div class="name">ZPM</div><div class="what">Shared engine layer: SQL engine, MVCC storage, summaries, compact scans, wire codecs, TCP.</div><div class="lic">MIT</div></div>
+    <div class="layer"><div class="name">Sig</div><div class="what">A compiler that "knows how much memory it has": Zig-compatible, with declared buffer sizes and memory budgets enforced at build and run time.</div><div class="lic">MIT · v0.6.10</div></div>
+    <div class="layer"><div class="name">SB0</div><div class="what">Native OS target (aarch64-sb0): SB0K kernel and SB0X userspace images. The full RamSQL Postgres server already builds for SB0 and runs SQL in QEMU tests.</div><div class="lic">in development</div></div>
+  </div>
+  <div class="takeaway">Hard to copy: allocator-free design cannot easily be retrofitted into decades-old C engines. Owning compiler to kernel opens a path to a database appliance running directly on SB0.<br><span class="open" data-id="O14" style="display:inline-block;margin-top:8px">Confirm: is SB0 pitched as a product, or as the internal platform?</span></div>
+  <div class="foot"><span>Sources: github.com/SB0LTD/sig · /zpm · /ramsql</span><span class="pn"></span></div>
+</section>
+
+<!-- 10 ─ TRACTION -->
+<section class="slide">
+  <div class="kicker">Progress</div>
+  <h1>About 11 releases in 6 weeks, each qualified in public CI</h1>
+  <div class="cols-4" style="margin-bottom:26px">
+    <div class="card"><div class="mid">0.4.9</div><p class="mut">current prerelease (Dec 2026)</p></div>
+    <div class="card"><div class="mid">106/106</div><p class="mut">PG smoke programs match PG 18.3</p></div>
+    <div class="card"><div class="mid">6 + 1</div><p class="mut">hosted targets + native SB0</p></div>
+    <div class="card"><div class="mid">0</div><p class="mut">heap allocators at runtime</p></div>
+  </div>
+  <div class="cols">
+    <div class="open" data-id="O6"><b>Users &amp; pipeline:</b> design partners, pilots, LOIs, inbound license requests (count + logos if permitted)</div>
+    <div class="open" data-id="O7"><b>Community:</b> GitHub stars and trend, downloads per release, external reviewers / contributors</div>
+  </div>
+  <div class="foot"><span>Sources: CHANGELOG.md · README.md · release qualification in GitHub Actions</span><span class="pn"></span></div>
+</section>
+
+<!-- 11 ─ MARKET -->
+<section class="slide">
+  <div class="kicker">Market</div>
+  <h1>Every company running Postgres with a reporting workload is a buyer</h1>
+  <div class="cols">
+    <div>
+      <h3>Bottom-up sizing</h3>
+      <table>
+        <tr><td>Companies running Postgres analytics / read tiers</td><td class="num"><span class="open" data-id="O8">N</span></td></tr>
+        <tr><td>× average annual license (ACV)</td><td class="num"><span class="assume" data-id="A9">$100k</span></td></tr>
+        <tr><td class="hi">= Serviceable market</td><td class="num hi"><span class="open" data-id="O8">$X B</span></td></tr>
+      </table>
+      <p class="small" style="margin-top:16px">Beyond the wedge: in-memory OLTP once write throughput closes the gap, MySQL and SQL Server protocols (experimental today), and embedded / edge deployments on SB0.</p>
+    </div>
+    <div class="open" data-id="O8">
+      <p><b>Needs input:</b> a defensible bottom-up count of target accounts (e.g. Postgres users with ≥ $X k/yr on replicas or analytics), and a cited top-down reference for the database market and its in-memory / real-time analytics segment.</p>
+    </div>
+  </div>
+  <div class="foot"><span>RamSQL · SB0 LTD · Confidential</span><span class="pn"></span></div>
+</section>
+
+<!-- 12 ─ BUSINESS MODEL & GTM -->
+<section class="slide">
+  <div class="kicker">Business model &amp; go-to-market</div>
+  <h1>Free to learn on, licensed to ship: public benchmarks drive evaluation, and production requires a license</h1>
+  <div class="flow" style="margin-bottom:30px">
+    <div class="node"><div class="t">Public benchmarks</div><div class="s">reproducible CI evidence</div></div><div class="arrow">→</div>
+    <div class="node"><div class="t">Free evaluation</div><div class="s">personal, research, teaching</div></div><div class="arrow">→</div>
+    <div class="node"><div class="t">Design partner</div><div class="s">analytics-tier offload</div></div><div class="arrow">→</div>
+    <div class="node rs"><div class="t">Commercial license</div><div class="s">production, hosted, embedded</div></div>
+  </div>
+  <div class="cols">
+    <div>
+      <h3>Today (from the license)</h3>
+      <ul class="small">
+        <li>Source-available, and the full engine is free for non-commercial use.</li>
+        <li>Any business, production, hosted or embedded use needs a written SB0 LTD license.</li>
+        <li>Priority support and tuning are bundled with commercial licenses.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="open" data-id="O5" style="margin-bottom:12px"><b>Pricing:</b> per node / per core / per GB of RAM? List price and target ACV.</div>
+      <div class="open" data-id="O12"><b>Managed cloud:</b> is a hosted RamSQL service planned, and when?</div>
+    </div>
+  </div>
+  <div class="foot"><span>Source: LICENSE · ramsql.com licensing section</span><span class="pn"></span></div>
+</section>
+
+<!-- 13 ─ COMPETITION -->
+<section class="slide">
+  <div class="kicker">Competition</div>
+  <h1>Postgres compatibility with in-memory analytics speed, plus memory you can plan</h1>
+  <table style="margin-bottom:22px">
+    <tr><th></th><th>Postgres wire</th><th>BI queries/s (8 clients)</th><th>Memory model</th><th>Evidence</th></tr>
+    <tr><td class="hi">RamSQL</td><td class="win">Yes</td><td class="win">1,293</td><td class="win">Planned up front, fixed, no allocator</td><td>Public CI</td></tr>
+    <tr><td>PostgreSQL 18.3</td><td>Native</td><td>18.5</td><td>Dynamic; tuning needed</td><td>Same run</td></tr>
+    <tr><td>IRDB 1.10.821</td><td class="mut">—</td><td>309</td><td class="mut">—</td><td>Same run</td></tr>
+  </table>
+  <div class="open" data-id="O10"><b>Not yet benchmarked:</b> positioning against ClickHouse, DuckDB, SingleStore, Aurora / AlloyDB columnar engines and Redis-style caches. Investors will ask; we need either measured numbers or a clear "different job" argument for each.</div>
+  <div class="foot"><span>Source: dbMeter run 47993573496</span><span class="pn"></span></div>
+</section>
+
+<!-- 14 ─ ROADMAP -->
+<section class="slide">
+  <div class="kicker">Roadmap</div>
+  <h1>From alpha to production: every gate is closed with executable evidence, not a version label</h1>
+  <div class="cols">
+    <div>
+      <h3>Production graduation gates</h3>
+      <ul class="small">
+        <li>Close machine-checked release gates with linked evidence</li>
+        <li>Publish the SQL / client / version compatibility matrix</li>
+        <li>Bounded streaming so large queries never fail at demo-scale defaults</li>
+        <li>Roles, TLS everywhere, sustained-load and power-loss qualification</li>
+        <li>Concurrent durable write throughput</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Scale &amp; reach</h3>
+      <ul class="small">
+        <li><b>100M rows per table</b> across multiple tables (5M run today)</li>
+        <li>MySQL and SQL Server dialects to production quality</li>
+        <li>Native SB0: TCP, WAL, auth and recovery on real targets</li>
+      </ul>
+      <div class="open" data-id="O4" style="margin-top:14px">Which of these does this round fund, and by when?</div>
+    </div>
+  </div>
+  <div class="foot"><span>Source: ROADMAP.md (no dates are promised in the public roadmap)</span><span class="pn"></span></div>
+</section>
+
+<!-- 15 ─ TEAM -->
+<section class="slide">
+  <div class="kicker">Team</div>
+  <h1>Why this team can build the whole stack</h1>
+  <div class="cols-3">
+    <div class="open" data-id="O1"><b>Founder / CEO</b><br>Name, background, prior systems shipped</div>
+    <div class="open" data-id="O1"><b>Founder / CTO</b><br>Name, background, prior systems shipped</div>
+    <div class="open" data-id="O1"><b>Key hires / advisors</b><br>Headcount today, and planned hires</div>
+  </div>
+  <div class="open" data-id="O11" style="margin-top:22px"><b>Funding to date:</b> seed amount, lead investor, date (the round is post-seed / pre-A)</div>
+  <div class="foot"><span>RamSQL · SB0 LTD · Confidential</span><span class="pn"></span></div>
+</section>
+
+<!-- 16 ─ ASK -->
 <section class="slide">
   <div class="kicker">The ask</div>
-  <h1>Raising <span class="open" data-id="O3">$X M</span> to reach <span class="open" data-id="O4">milestone</span></h1>
-  <div class="open" data-id="O5">Use of funds breakdown: engineering / GTM / cloud product. Needs input.</div>
-  <div class="foot"><span>[Company] · Confidential</span><span class="pn"></span></div>
+  <h1>Raising <span class="open" data-id="O2">$X M</span> to take RamSQL from alpha to production with <span class="open" data-id="O6">N</span> paying design partners</h1>
+  <div class="cols">
+    <div class="open" data-id="O3"><b>Use of funds</b><br>Engineering (production gates, writes, scale) / GTM (design partners, solutions engineering) / cloud offering: % split and runway in months</div>
+    <div class="open" data-id="O4"><b>Milestones by the Series A</b><br>e.g. production 1.0 release · N paying customers · $X ARR · 100M-row qualification</div>
+  </div>
+  <p style="margin-top:34px">Contact: <span class="open" data-id="O15">founder name · email</span> &nbsp;·&nbsp; <span class="mono">ramsql.com</span> &nbsp;·&nbsp; <span class="mono">github.com/SB0LTD/ramsql</span></p>
+  <div class="foot"><span>RamSQL · SB0 LTD · Confidential</span><span class="pn"></span></div>
+</section>
+
+<!-- A ─ APPENDIX: METHODOLOGY -->
+<section class="slide">
+  <div class="kicker">Appendix A · Benchmark methodology</div>
+  <h1>How the numbers were produced</h1>
+  <ul class="small">
+    <li><b>Harness:</b> dbMeter, the reviewers' own benchmark harness, running in public GitHub Actions (run 47993573496, published 2026-12-08).</li>
+    <li><b>Engines:</b> RamSQL 0.4.9, PostgreSQL 18.3 and IRDB 1.10.821, each configured as its reviewers set it up, on the same runner.</li>
+    <li><b>Cache-proof:</b> each execution draws one of 14 BI templates at random with fresh parameters from a pool never reused against the same server. Answers are checked against independently computed fingerprints.</li>
+    <li><b>Statistic:</b> median of three 60-second trials (15 s warm-up), with p99 latency recorded. One wrong answer voids the run.</li>
+    <li><b>Limits:</b> finite, single-host measurements on recorded hardware and versions. They do not generalize to every workload. Durable concurrent writes are a measured loss.</li>
+  </ul>
+  <p class="small mut">Raw data: github.com/benor1470/dbMeter (benchmark-results branch) · ramsql.com/benchmarks</p>
+  <div class="foot"><span>RamSQL · SB0 LTD · Confidential</span><span class="pn"></span></div>
+</section>
+
+<!-- B ─ APPENDIX: MODEL INPUTS -->
+<section class="slide">
+  <div class="kicker">Appendix B · Value-case inputs</div>
+  <h1>Every input to the illustrative model</h1>
+  <div class="cols">
+    <table class="small">
+      <tr><th>Today</th><th class="num">Value</th></tr>
+      <tr><td>Read replicas (db.r7g.4xlarge)</td><td class="num"><span class="assume" data-id="A1">{{replicas}}</span></td></tr>
+      <tr><td>RDS price, us-east-1 on-demand</td><td class="num">${{rds_hr}}/hr</td></tr>
+      <tr><td>Storage per replica (gp3)</td><td class="num"><span class="assume" data-id="A2">1 TB</span></td></tr>
+      <tr><td>Ops attributable to the tier</td><td class="num"><span class="assume" data-id="A3">$90k/yr</span></td></tr>
+      <tr><td>Hot reporting set</td><td class="num"><span class="assume" data-id="A4">{{hot_rows}}M rows</span></td></tr>
+    </table>
+    <table class="small">
+      <tr><th>With RamSQL</th><th class="num">Value</th></tr>
+      <tr><td>EC2 r7g.4xlarge price</td><td class="num">${{ec2_hr}}/hr</td></tr>
+      <tr><td>Speed-up (cons/base/aggr)</td><td class="num">{{cons_gain}}× / {{base_gain}}× / {{aggr_gain}}×</td></tr>
+      <tr><td>RAM headroom per node</td><td class="num"><span class="assume" data-id="A5">75%</span></td></tr>
+      <tr><td>HA minimum</td><td class="num"><span class="assume" data-id="A6">2 nodes</span></td></tr>
+      <tr><td>Ops (self-managed)</td><td class="num"><span class="assume" data-id="A8">$90k/yr</span></td></tr>
+      <tr><td>License</td><td class="num"><span class="assume" data-id="A9">${{license_k}}k/yr</span></td></tr>
+      <tr><td>Migration (one-off)</td><td class="num"><span class="assume" data-id="A10">${{migration_k}}k</span></td></tr>
+    </table>
+  </div>
+  <p class="tiny" style="margin-top:18px">Instance prices come from third-party trackers (bytebase, sparecores, doit, holori) and must be verified against AWS before sending. The measured speed-up is ~70× vs PostgreSQL and 4.18× vs the fastest reference; the model uses {{cons_gain}}–{{aggr_gain}}×. Writes stay on the existing Postgres primary and are excluded.</p>
+  <div class="foot"><span>model/cost_model.py · source/fact-sheet.md</span><span class="pn"></span></div>
+</section>
+
+<!-- C ─ APPENDIX: RISKS -->
+<section class="slide">
+  <div class="kicker">Appendix C · Risks we track</div>
+  <h1>What technical diligence will ask, answered up front</h1>
+  <table class="small">
+    <tr><th>Risk</th><th>Status</th><th>Mitigation</th></tr>
+    <tr><td class="hi">Alpha software</td><td>Prerelease 0.4.9</td><td>Machine-checked production gates that fail closed until evidence exists</td></tr>
+    <tr><td class="hi">Write throughput</td><td>74 vs 3,838 updates/s</td><td>The wedge is read offload; writes stay on Postgres; a roadmap item</td></tr>
+    <tr><td class="hi">Dataset scale</td><td>5M rows run, 100M target</td><td>Capacity plan rejects what does not fit; 100M plan published</td></tr>
+    <tr><td class="hi">SQL coverage</td><td>Subset of PostgreSQL</td><td>Published SQL reference and audit; unsupported features fail loudly</td></tr>
+    <tr><td class="hi">Data sync from primary</td><td><span class="open" data-id="O9">TBD</span></td><td><span class="open" data-id="O9">TBD</span></td></tr>
+    <tr><td class="hi">Key-person / team depth</td><td><span class="open" data-id="O1">TBD</span></td><td><span class="open" data-id="O1">TBD</span></td></tr>
+  </table>
+  <div class="foot"><span>Sources: ROADMAP.md · compatibility/BETA_USABILITY.md · dbMeter</span><span class="pn"></span></div>
 </section>
 
 </body>

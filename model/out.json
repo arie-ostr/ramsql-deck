@@ -1,62 +1,106 @@
 {
-  "baseline": {
-    "compute": 2400000,
-    "storage": 600000,
-    "licenses": 400000,
-    "ops": 600000
-  },
-  "levers": {
-    "compute": 0.5,
-    "storage": 0.3,
-    "licenses": 0.75,
-    "ops": 0.2
-  },
-  "adoption": {
-    "subscription": 450000,
-    "migration": 300000
+  "inputs": {
+    "replicas": 20,
+    "hot_rows_m": 5,
+    "ram_needed_gb": 34.5,
+    "node_ram_gb": 128,
+    "license": 100000,
+    "migration": 80000,
+    "rds_hr": 1.913,
+    "ec2_hr": 0.8568
   },
   "scenarios": [
     {
       "scenario": "conservative",
-      "realisation": 0.5,
-      "before_total": 4000000,
-      "after_compute": 1800000,
-      "after_storage": 510000,
-      "after_licenses": 250000,
-      "after_ops": 540000,
-      "after_subscription": 450000,
-      "after_total": 3550000,
-      "savings": 450000,
-      "savings_pct": 11.2,
-      "payback_months": 8.0
+      "gain": 3,
+      "nodes": 7,
+      "before_total": 452758,
+      "before_compute": 335158,
+      "before_storage": 27600,
+      "before_ops": 90000,
+      "before_license": 0,
+      "after_compute": 52539,
+      "after_storage": 1344,
+      "after_ops": 90000,
+      "after_license": 100000,
+      "after_total": 243883,
+      "savings": 208875,
+      "savings_pct": 46.1,
+      "payback_months": 4.6
     },
     {
       "scenario": "base",
-      "realisation": 0.8,
-      "before_total": 4000000,
-      "after_compute": 1440000,
-      "after_storage": 456000,
-      "after_licenses": 160000,
-      "after_ops": 504000,
-      "after_subscription": 450000,
-      "after_total": 3010000,
-      "savings": 990000,
-      "savings_pct": 24.8,
-      "payback_months": 3.6
+      "gain": 6,
+      "nodes": 4,
+      "before_total": 452758,
+      "before_compute": 335158,
+      "before_storage": 27600,
+      "before_ops": 90000,
+      "before_license": 0,
+      "after_compute": 30022,
+      "after_storage": 768,
+      "after_ops": 90000,
+      "after_license": 100000,
+      "after_total": 220790,
+      "savings": 231967,
+      "savings_pct": 51.2,
+      "payback_months": 4.1
     },
     {
       "scenario": "aggressive",
-      "realisation": 1.0,
-      "before_total": 4000000,
-      "after_compute": 1200000,
-      "after_storage": 420000,
-      "after_licenses": 100000,
-      "after_ops": 480000,
-      "after_subscription": 450000,
-      "after_total": 2650000,
-      "savings": 1350000,
-      "savings_pct": 33.8,
-      "payback_months": 2.7
+      "gain": 10,
+      "nodes": 2,
+      "before_total": 452758,
+      "before_compute": 335158,
+      "before_storage": 27600,
+      "before_ops": 90000,
+      "before_license": 0,
+      "after_compute": 15011,
+      "after_storage": 384,
+      "after_ops": 90000,
+      "after_license": 100000,
+      "after_total": 205395,
+      "savings": 247362,
+      "savings_pct": 54.6,
+      "payback_months": 3.9
+    }
+  ],
+  "sensitivity": [
+    {
+      "gain": 1.5,
+      "nodes": 14,
+      "savings": 154992,
+      "savings_pct": 34.2
+    },
+    {
+      "gain": 2,
+      "nodes": 10,
+      "savings": 185782,
+      "savings_pct": 41.0
+    },
+    {
+      "gain": 3,
+      "nodes": 7,
+      "savings": 208875,
+      "savings_pct": 46.1
+    },
+    {
+      "gain": 6,
+      "nodes": 4,
+      "savings": 231967,
+      "savings_pct": 51.2
+    },
+    {
+      "gain": 10,
+      "nodes": 2,
+      "savings": 247362,
+      "savings_pct": 54.6
+    },
+    {
+      "gain": 20,
+      "nodes": 2,
+      "savings": 247362,
+      "savings_pct": 54.6
     }
   ]
 }

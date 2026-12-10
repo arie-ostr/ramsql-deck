@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Build the deck: model -> HTML -> PDF + PNG previews.
-//   node deck/build.mjs            -> target/deck-draft.pdf (markers visible)
-//   node deck/build.mjs --clean    -> target/deck.pdf (fails if OPEN items remain)
-//   node deck/build.mjs --clean --force   -> clean build even with OPEN items
+//   node deck/build.mjs                  -> target/ramsql-deck-draft.pdf (markers visible)
+//   node deck/build.mjs --clean          -> target/ramsql-deck.pdf (fails while OPEN items remain)
+//   node deck/build.mjs --clean --force  -> clean build even with OPEN items (do not send!)
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -21,20 +21,34 @@ const FORCE = args.has('--force');
 execFileSync('python3', [join(ROOT, 'model/cost_model.py')], { stdio: 'inherit' });
 const model = JSON.parse(readFileSync(join(ROOT, 'model/out.json'), 'utf8'));
 const sc = Object.fromEntries(model.scenarios.map(s => [s.scenario, s]));
-const m = (n) => (n / 1e6).toFixed(1);
+const k = (n) => Math.round(n / 1000).toLocaleString('en-US');
+const inp = model.inputs;
 
-const tokens = { 'model.before_m': m(sc.base.before_total) };
-for (const [name, s] of Object.entries(sc)) {
-  tokens[`model.${name}.savings_pct`] = Math.round(s.savings_pct);
-  tokens[`model.${name}.savings_m`] = m(s.savings);
-  tokens[`model.${name}.payback_months`] = Math.round(s.payback_months);
+const tokens = {
+  before_k: k(sc.base.before_total),
+  base_after_k: k(sc.base.after_total),
+  base_sav_k: k(sc.base.savings),
+  base_payback: Math.round(sc.base.payback_months),
+  replicas: inp.replicas,
+  hot_rows: inp.hot_rows_m,
+  ram_gb: Math.round(inp.ram_needed_gb),
+  license_k: k(inp.license),
+  migration_k: k(inp.migration),
+  rds_hr: inp.rds_hr.toFixed(3),
+  ec2_hr: inp.ec2_hr.toFixed(4),
+  sens_low_pct: Math.round(model.sensitivity[0].savings_pct),
+};
+for (const [short, name] of [['cons', 'conservative'], ['base', 'base'], ['aggr', 'aggressive']]) {
+  tokens[`${short}_pct`] = Math.round(sc[name].savings_pct);
+  tokens[`${short}_gain`] = sc[name].gain;
+  tokens[`${short}_nodes`] = sc[name].nodes;
 }
 
 // 2. Fill {{tokens}}.
 let html = readFileSync(join(ROOT, 'deck/slides.html'), 'utf8');
-html = html.replace(/\{\{([\w.]+)\}\}/g, (all, k) => {
-  if (!(k in tokens)) throw new Error(`Unknown token ${all}`);
-  return tokens[k];
+html = html.replace(/\{\{(\w+)\}\}/g, (all, key) => {
+  if (!(key in tokens)) throw new Error(`Unknown token ${all}`);
+  return tokens[key];
 });
 
 // 3. Check markers against open-items.md.
@@ -43,45 +57,74 @@ const registered = new Set([...register.matchAll(/^\|\s*([OA]\d+)\s*\|/gm)].map(
 const used = [...html.matchAll(/class="(open|assume)"\s+data-id="([OA]\d+)"/g)].map(x => ({ kind: x[1], id: x[2] }));
 const missing = [...new Set(used.map(u => u.id))].filter(id => !registered.has(id));
 if (missing.length) { console.error(`✗ Markers not in open-items.md: ${missing.join(', ')}`); process.exit(1); }
-const openLeft = [...new Set(used.filter(u => u.kind === 'open').map(u => u.id))];
-const assumeLeft = [...new Set(used.filter(u => u.kind === 'assume').map(u => u.id))];
+const uniq = (kind) => [...new Set(used.filter(u => u.kind === kind).map(u => u.id))].sort((a, b) => +a.slice(1) - +b.slice(1));
+const openLeft = uniq('open'), assumeLeft = uniq('assume');
 console.log(`Markers: ${openLeft.length} OPEN [${openLeft.join(' ')}], ${assumeLeft.length} ASSUMPTION [${assumeLeft.join(' ')}]`);
 if (CLEAN && openLeft.length && !FORCE) {
-  console.error('✗ Clean build blocked: resolve OPEN items first (or pass --force).');
+  console.error('✗ Clean build blocked: resolve OPEN items first (or pass --force for a preview only).');
   process.exit(1);
 }
 
-// 4. Chart: before vs after (base) stacked bar as inline SVG (vector in PDF).
-function chartSVG() {
-  const buckets = ['compute', 'storage', 'licenses', 'ops'];
-  const colors = { compute: '#2f5bea', storage: '#6f8ff2', licenses: '#a9bcf7', ops: '#d6def9', subscription: '#5b6270' };
-  const before = buckets.map(b => [b, model.baseline[b]]);
-  const after = [...buckets.map(b => [b, sc.base[`after_${b}`]]), ['subscription', sc.base.after_subscription]];
-  const max = sc.base.before_total, H = 380, W = 560, bw = 130;
-  const bar = (x, parts, label, total) => {
-    let y = H, out = '';
-    for (const [k, v] of parts) {
-      const h = (v / max) * (H - 40);
-      y -= h;
-      out += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${colors[k]}"/>`;
-      if (h > 22) out += `<text x="${x + bw + 8}" y="${y + h / 2 + 5}" font-size="13" fill="#5b6270">${k}</text>`;
+// 4. Charts as inline SVG (stay vector in the PDF).
+const FONT = 'Inter, Arial, sans-serif';
+const COL = { compute: '#7b5cff', storage: '#38e8ff', ops: '#4a5170', license: '#ff4ecd' };
+const LABEL = { compute: 'Compute', storage: 'Storage', ops: 'Ops', license: 'RamSQL license' };
+
+function valueChart() {
+  const s = sc.base, keys = ['compute', 'storage', 'ops', 'license'];
+  const W = 660, H = 420, base = 360, top = 40, bw = 130, max = s.before_total;
+  const bar = (x, prefix, total, label) => {
+    let y = base, out = '';
+    for (const key of keys) {
+      const v = s[`${prefix}_${key}`]; if (!v) continue;
+      const h = (v / max) * (base - top); y -= h;
+      out += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${COL[key]}" rx="2"/>`;
+      if (h > 20) out += `<text x="${x + bw + 10}" y="${y + h / 2 + 5}" font-size="14" fill="#8b93a7">${LABEL[key]} $${k(v)}k</text>`;
     }
-    out += `<text x="${x + bw / 2}" y="${y - 10}" text-anchor="middle" font-size="18" font-weight="700" fill="#1a1d24">$${m(total)}M</text>`;
-    out += `<text x="${x + bw / 2}" y="${H + 26}" text-anchor="middle" font-size="16" fill="#1a1d24">${label}</text>`;
+    out += `<text x="${x + bw / 2}" y="${y - 12}" text-anchor="middle" font-size="22" font-weight="800" fill="#f4f6fb">$${k(total)}k</text>`;
+    out += `<text x="${x + bw / 2}" y="${base + 30}" text-anchor="middle" font-size="16" fill="#c9cfdd">${label}</text>`;
     return out;
   };
-  return `<svg width="${W}" height="${H + 40}" xmlns="http://www.w3.org/2000/svg" font-family="Inter, Arial, sans-serif">
-    ${bar(40, before, 'Today', sc.base.before_total)}${bar(280, after, 'With product (base)', sc.base.after_total)}
-    <line x1="20" x2="${W - 10}" y1="${H}" y2="${H}" stroke="#e3e6ec"/></svg>`;
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="${FONT}">
+    ${bar(60, 'before', s.before_total, `Today: ${inp.replicas} PG replicas`)}
+    ${bar(340, 'after', s.after_total, `RamSQL: ${s.nodes} nodes (base)`)}
+    <line x1="10" x2="${W - 10}" y1="${base}" y2="${base}" stroke="rgba(255,255,255,.15)"/></svg>`;
 }
-html = html.replace('<div id="chart"></div>', `<div id="chart">${chartSVG()}</div>`);
+
+function sensChart() {
+  const d = model.sensitivity, W = 640, H = 400, left = 60, base = 330, top = 30;
+  const bw = 64, gap = (W - left - d.length * bw) / d.length;
+  let out = '';
+  for (const pct of [0, 20, 40, 60]) {
+    const y = base - (pct / 60) * (base - top);
+    out += `<line x1="${left}" x2="${W}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,${pct ? .06 : .15})"/>`;
+    out += `<text x="${left - 10}" y="${y + 5}" text-anchor="end" font-size="13" fill="#5d6478">${pct}%</text>`;
+  }
+  d.forEach((r, i) => {
+    const x = left + gap / 2 + i * (bw + gap);
+    const h = (r.savings_pct / 60) * (base - top), y = base - h;
+    const isScenario = Object.values(sc).some(s => s.gain === r.gain);
+    out += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="3" fill="${isScenario ? 'url(#g)' : '#2a2f45'}"/>`;
+    out += `<text x="${x + bw / 2}" y="${y - 10}" text-anchor="middle" font-size="16" font-weight="700" fill="#f4f6fb">${Math.round(r.savings_pct)}%</text>`;
+    out += `<text x="${x + bw / 2}" y="${base + 24}" text-anchor="middle" font-size="15" fill="#c9cfdd">${r.gain}×</text>`;
+  });
+  out += `<text x="${(left + W) / 2}" y="${base + 56}" text-anchor="middle" font-size="14" fill="#8b93a7">Realised speed-up per node vs a same-size Postgres replica (measured: ~70×)</text>`;
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="${FONT}">
+    <defs><linearGradient id="g" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#7b5cff"/><stop offset="1" stop-color="#38e8ff"/></linearGradient></defs>${out}</svg>`;
+}
+
+const charts = { value: valueChart(), sens: sensChart() };
+html = html.replace(/<div data-chart="(\w+)"><\/div>/g, (all, name) => {
+  if (!charts[name]) throw new Error(`Unknown chart ${name}`);
+  return `<div class="chart">${charts[name]}</div>`;
+});
 
 const built = join(ROOT, 'deck/_built.html');
 writeFileSync(built, html);
 
 // 5. Render.
 const out = join(ROOT, 'target');
-const prev = join(out, 'previews');
+const prev = join(out, CLEAN ? 'previews-clean' : 'previews');
 mkdirSync(prev, { recursive: true });
 for (const f of readdirSync(prev)) if (f.endsWith('.png')) unlinkSync(join(prev, f));
 
@@ -94,7 +137,15 @@ await page.evaluate((clean) => {
   slides.forEach((s, i) => s.querySelectorAll('.pn').forEach(p => (p.textContent = `${i + 1} / ${slides.length}`)));
 }, CLEAN);
 
-const pdfName = CLEAN ? 'deck.pdf' : 'deck-draft.pdf';
+// Overflow check: content must not spill past the footer.
+const overflow = await page.evaluate(() => [...document.querySelectorAll('.slide')].flatMap((s, i) => {
+  const limit = s.getBoundingClientRect().bottom - 44;
+  return [...s.querySelectorAll('*')].filter(e => !e.closest('.foot') && e.getBoundingClientRect().height > 0 &&
+    e.getBoundingClientRect().bottom > limit + 1).slice(0, 1).map(e => `slide ${i + 1}: <${e.tagName.toLowerCase()} class="${e.className}">`);
+}));
+if (overflow.length) console.warn('⚠ Possible overflow:\n  ' + overflow.join('\n  '));
+
+const pdfName = CLEAN ? 'ramsql-deck.pdf' : 'ramsql-deck-draft.pdf';
 await page.pdf({ path: join(out, pdfName), width: '1280px', height: '720px', printBackground: true, preferCSSPageSize: true });
 
 const slides = await page.$$('.slide');
@@ -102,4 +153,4 @@ for (let i = 0; i < slides.length; i++) {
   await slides[i].screenshot({ path: join(prev, `${String(i + 1).padStart(2, '0')}.png`) });
 }
 await browser.close();
-console.log(`✓ target/${pdfName} (${slides.length} slides) + target/previews/*.png`);
+console.log(`✓ target/${pdfName} (${slides.length} slides) + ${prev.replace(ROOT + '/', '')}/*.png`);
