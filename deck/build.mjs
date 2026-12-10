@@ -18,7 +18,8 @@ const CLEAN = args.has('--clean');
 const FORCE = args.has('--force');
 
 // 1. Run the cost model so slide numbers are always reproducible.
-execFileSync('python3', [join(ROOT, 'model/cost_model.py')], { stdio: 'inherit' });
+// On Windows `python3` is usually the Microsoft Store stub, so use `python` there.
+execFileSync(process.platform === 'win32' ? 'python' : 'python3', [join(ROOT, 'model/cost_model.py')], { stdio: 'inherit' });
 const model = JSON.parse(readFileSync(join(ROOT, 'model/out.json'), 'utf8'));
 const sc = Object.fromEntries(model.scenarios.map(s => [s.scenario, s]));
 const k = (n) => Math.round(n / 1000).toLocaleString('en-US');
@@ -128,7 +129,8 @@ const prev = join(out, CLEAN ? 'previews-clean' : 'previews');
 mkdirSync(prev, { recursive: true });
 for (const f of readdirSync(prev)) if (f.endsWith('.png')) unlinkSync(join(prev, f));
 
-const browser = await chromium.launch();
+// Use Playwright's Chromium if installed, else the system Edge (no browser download needed on Windows).
+const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'msedge' }));
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 await page.goto(pathToFileURL(built).href, { waitUntil: 'networkidle' });
 await page.evaluate((clean) => {
