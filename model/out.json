@@ -1,0 +1,62 @@
+{
+  "baseline": {
+    "compute": 2400000,
+    "storage": 600000,
+    "licenses": 400000,
+    "ops": 600000
+  },
+  "levers": {
+    "compute": 0.5,
+    "storage": 0.3,
+    "licenses": 0.75,
+    "ops": 0.2
+  },
+  "adoption": {
+    "subscription": 450000,
+    "migration": 300000
+  },
+  "scenarios": [
+    {
+      "scenario": "conservative",
+      "realisation": 0.5,
+      "before_total": 4000000,
+      "after_compute": 1800000,
+      "after_storage": 510000,
+      "after_licenses": 250000,
+      "after_ops": 540000,
+      "after_subscription": 450000,
+      "after_total": 3550000,
+      "savings": 450000,
+      "savings_pct": 11.2,
+      "payback_months": 8.0
+    },
+    {
+      "scenario": "base",
+      "realisation": 0.8,
+      "before_total": 4000000,
+      "after_compute": 1440000,
+      "after_storage": 456000,
+      "after_licenses": 160000,
+      "after_ops": 504000,
+      "after_subscription": 450000,
+      "after_total": 3010000,
+      "savings": 990000,
+      "savings_pct": 24.8,
+      "payback_months": 3.6
+    },
+    {
+      "scenario": "aggressive",
+      "realisation": 1.0,
+      "before_total": 4000000,
+      "after_compute": 1200000,
+      "after_storage": 420000,
+      "after_licenses": 100000,
+      "after_ops": 480000,
+      "after_subscription": 450000,
+      "after_total": 2650000,
+      "savings": 1350000,
+      "savings_pct": 33.8,
+      "payback_months": 2.7
+    }
+  ]
+}

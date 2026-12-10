@@ -1,0 +1,57 @@
+/* ---- Brand tokens: replace with values harvested into source/assets ---- */
+:root {
+  --brand: #2f5bea;        /* primary (placeholder) */
+  --brand-2: #0f1b3d;      /* dark (placeholder) */
+  --ink: #1a1d24;
+  --muted: #5b6270;
+  --rule: #e3e6ec;
+  --bg: #ffffff;
+  --open: #e8a317;         /* RESERVED: open items only, never use elsewhere */
+  --open-bg: #fff6e0;
+  --font: "Inter", "Helvetica Neue", Arial, sans-serif;
+}
+
+@page { size: 1280px 720px; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; font-family: var(--font); color: var(--ink); }
+
+.slide {
+  width: 1280px; height: 720px; position: relative; overflow: hidden;
+  padding: 64px 80px 72px; background: var(--bg);
+  page-break-after: always; break-after: page;
+}
+.slide h1 { font-size: 40px; line-height: 1.15; margin: 0 0 28px; font-weight: 700; letter-spacing: -0.01em; }
+.slide h2 { font-size: 22px; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+.slide p, .slide li { font-size: 22px; line-height: 1.45; }
+.kicker { font-size: 16px; text-transform: uppercase; letter-spacing: .12em; color: var(--brand); font-weight: 700; margin-bottom: 14px; }
+.big { font-size: 96px; font-weight: 800; color: var(--brand); line-height: 1; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+.note { font-size: 14px; color: var(--muted); }
+
+.slide.title { background: var(--brand-2); color: #fff; display: flex; flex-direction: column; justify-content: center; }
+.slide.title h1 { font-size: 64px; }
+.slide.title p { color: #c9d1e6; font-size: 28px; }
+
+/* footer: page number + confidentiality */
+.foot { position: absolute; left: 80px; right: 80px; bottom: 28px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 10px; }
+.slide.title .foot { border-color: rgba(255,255,255,.15); color: #8f9bbd; }
+
+/* ---- Open-item markers ---- */
+.open, .assume {
+  background: var(--open-bg); outline: 2px dashed var(--open); outline-offset: 2px;
+  border-radius: 3px; padding: 0 4px;
+}
+.open::after, .assume::after {
+  content: attr(data-tag); font-size: 11px; font-weight: 700; color: #fff; background: var(--open);
+  border-radius: 3px; padding: 1px 5px; margin-left: 6px; vertical-align: super; letter-spacing: .04em;
+}
+.open::after   { content: "OPEN " attr(data-id); }
+.assume::after { content: "ASSUMPTION " attr(data-id); }
+div.open, div.assume { display: block; padding: 14px 18px; }
+
+/* Clean build: assumptions read as normal text; open items are blocked by the build script */
+body.clean .open, body.clean .assume { background: none; outline: none; padding: 0; }
+body.clean .open::after, body.clean .assume::after { content: none; }
+body.clean .draft-only { display: none; }
+
+.legend { position: absolute; top: 24px; right: 80px; font-size: 12px; color: var(--open); font-weight: 700; }

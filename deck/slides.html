@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>[Company] Investor Deck</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<!--
+  SAMPLE slides proving the pipeline. Replace once discovery is done.
+  Markers:  <span class="open" data-id="O1">…</span>     unknown, needs input
+            <span class="assume" data-id="A1">…</span>   placeholder estimate
+  Every data-id must exist in open-items.md (checked by build.mjs).
+  {{model.*}} tokens are filled from model/out.json at build time.
+-->
+
+<section class="slide title">
+  <div class="kicker">Confidential · Investor overview</div>
+  <h1>[Company]: <span class="open" data-id="O1">one-line positioning</span></h1>
+  <p>The operating system and database for <span class="open" data-id="O2">target workload</span></p>
+  <div class="foot"><span>[Company] · Confidential</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="legend draft-only">■ amber = open / assumption</div>
+  <div class="kicker">Illustrative customer</div>
+  <h1>A typical mid-size SaaS could cut its database + infra bill by {{model.base.savings_pct}}%</h1>
+  <div class="cols">
+    <div>
+      <div class="big">${{model.base.savings_m}}M</div>
+      <p>saved per year on a <span class="assume" data-id="A1">${{model.before_m}}M</span> annual infra spend (base case),
+         payback in {{model.base.payback_months}} months.</p>
+      <p class="note">Conservative: {{model.conservative.savings_pct}}% · Aggressive: {{model.aggressive.savings_pct}}%.
+         Hypothetical company, for illustration only. Levers derived from published benchmarks; see appendix.</p>
+    </div>
+    <div id="chart"></div>
+  </div>
+  <div class="foot"><span>[Company] · Confidential</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">The ask</div>
+  <h1>Raising <span class="open" data-id="O3">$X M</span> to reach <span class="open" data-id="O4">milestone</span></h1>
+  <div class="open" data-id="O5">Use of funds breakdown: engineering / GTM / cloud product. Needs input.</div>
+  <div class="foot"><span>[Company] · Confidential</span><span class="pn"></span></div>
+</section>
+
+</body>
+</html>
